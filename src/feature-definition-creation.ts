@@ -292,13 +292,28 @@ export const createDefineFeature = (): DefineFeatureFunction => {
         parsedScenarioOutline,
       );
 
-      ensureFeatureFileAndStepDefinitionScenarioHaveSameSteps(
-        options,
-        parsedScenario || parsedScenarioOutline,
-        scenarioFromStepDefinitions,
-      );
+      const scenarioSkippedViaTagFilter =
+        (parsedScenario && parsedScenario.skippedViaTagFilter) ||
+        (parsedScenarioOutline && parsedScenarioOutline.skippedViaTagFilter);
 
-      if (checkForPendingSteps(scenarioFromStepDefinitions)) {
+      // Skip validation for scenarios that don't match the tag filter
+      if (!scenarioSkippedViaTagFilter) {
+        ensureFeatureFileAndStepDefinitionScenarioHaveSameSteps(
+          options,
+          parsedScenario || parsedScenarioOutline,
+          scenarioFromStepDefinitions,
+        );
+      }
+
+      if (scenarioSkippedViaTagFilter) {
+        options.runner?.test.skip(
+          scenarioTitle,
+          () => {
+            // Nothing to do
+          },
+          undefined,
+        );
+      } else if (checkForPendingSteps(scenarioFromStepDefinitions)) {
         options.runner?.test.skip(
           scenarioTitle,
           () => {

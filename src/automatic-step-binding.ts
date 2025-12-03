@@ -2,6 +2,7 @@ import { ParsedFeature } from './models';
 import { matchSteps } from './validation/step-definition-validation';
 import { createDefineFeature, type StepsDefinitionCallbackFunctionWithContext } from './feature-definition-creation';
 import { generateStepCode } from './code-generation/step-generation';
+import { applyTagFilters } from './tag-filtering';
 
 const globalSteps: Array<{ stepMatcher: string | RegExp; stepFunction: () => unknown }> = [];
 
@@ -41,18 +42,29 @@ export const createAutoBindSteps = () => {
     const errors: string[] = [];
 
     features.forEach(feature => {
-      defineFeature(feature, test => {
-        const scenarioOutlineScenarios = feature.scenarioOutlines.map(scenarioOutline => ({
+      // Apply tag filters to mark scenarios as skipped
+      const filteredFeature = applyTagFilters(feature);
+
+      defineFeature(filteredFeature, test => {
+        const scenarioOutlineScenarios = filteredFeature.scenarioOutlines.map(scenarioOutline => ({
           ...scenarioOutline.scenarios[0],
           // we need to use the original title with un-expanded placeholders,
           // otherwise it will try to match the expanded version in the feature file and fail.
           title: scenarioOutline.title,
+          // Preserve the skipped flag from the outline
+          skippedViaTagFilter: scenarioOutline.skippedViaTagFilter,
         }));
 
-        const scenarios = [...feature.scenarios, ...scenarioOutlineScenarios];
+        const scenarios = [...filteredFeature.scenarios, ...scenarioOutlineScenarios];
 
         scenarios.forEach(scenario => {
           test(scenario.title, options => {
+            // Skip step binding for scenarios that don't match the tag filter
+            // They will still appear as "skipped" in Jest output via defineFeature
+            if (scenario.skippedViaTagFilter) {
+              return;
+            }
+
             scenario.steps.forEach((step, stepIndex) => {
               const matches = globalSteps.filter(globalStep => matchSteps(step.stepText, globalStep.stepMatcher));
 
